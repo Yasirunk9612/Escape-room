@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2D Escape Adventure</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div id="app">
+    <!-- Main Menu -->
+    <section id="menu-screen" class="screen">
+      <h1 class="logo glow">Escape Adventure</h1>
+      <p class="subtitle">A 2D puzzle platformer</p>
+      <div class="menu-form glass-panel">
+        <div class="input-group">
+          <label for="player-name">Adventurer Name</label>
+          <input type="text" id="player-name" placeholder="Enter your name..." autocomplete="off">
+        </div>
+        <button id="btn-start" class="btn primary">Play Game</button>
+        <button id="btn-resume" class="btn secondary hidden">Resume Level <span id="resume-lvl"></span></button>
+        <button id="btn-manual" class="btn outline">User Manual</button>
+      </div>
+    </section>
+
+    <!-- User Manual -->
+    <section id="manual-screen" class="screen hidden">
+      <h2 class="glow">User Manual</h2>
+      <div class="manual-content glass-panel">
+        <h3>🎮 Keyboard Controls</h3>
+        <ul>
+          <li><strong>⬅️ / ➡️</strong> or <strong>A / D</strong>: Move Left / Right</li>
+          <li><strong>⬆️</strong> or <strong>Space</strong>: Jump</li>
+          <li><strong>⬇️</strong> or <strong>S</strong>: Crouch</li>
+        </ul>
+        <h3>🪙 Objective</h3>
+        <p>Collect all floating coins to unlock the glowing door. Be careful when jumping between platforms!</p>
+        <h3>🧠 The API Door</h3>
+        <p>When you reach the unlocked door, a network-driven puzzle will trigger. Solve the visual logic puzzle to
+          advance. Failing won't kill you, but you'll have to try again!</p>
+      </div>
+      <button id="btn-manual-back" class="btn primary mt-lg">Back to Menu</button>
+    </section>
+
+    <!-- Game Screen -->
+    <section id="game-screen" class="screen hidden">
+      <div class="canvas-container">
+        <canvas id="game-canvas" width="800" height="600"></canvas>
+
+        <div id="hud">
+          <div class="hud-item">Level: <strong id="hud-level">1</strong></div>
+          <div class="hud-item hud-coins">Coins: <strong id="hud-coins">0 / 0</strong></div>
+          <div class="hud-item">Score: <strong id="hud-score">0</strong></div>
+          <button id="btn-quit" class="btn sm outline">Quit</button>
+        </div>
+
+        <!-- API Puzzle Overlay -->
+        <div id="puzzle-overlay" class="overlay hidden">
+          <div class="puzzle-modal glass-panel">
+            <h2>Decrypt lock...</h2>
+
+            <div id="loading-spinner">
+              <div class="spinner"></div>
+              <p>Fetching API Puzzle...</p>
+            </div>
+
+            <img id="puzzle-img" class="hidden" src="" alt="Math Puzzle">
+            <p id="puzzle-error" class="hidden text-error"></p>
+
+            <form id="puzzle-form" class="hidden">
+              <input type="number" id="puzzle-answer" placeholder="Enter your answer..." autocomplete="off" required>
+              <button type="submit" class="btn primary">Submit</button>
+            </form>
+            <button type="button" id="btn-retry-api" class="btn secondary hidden">Retry Connection</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- End Screen -->
+    <section id="end-screen" class="screen hidden">
+      <h2 class="glow" id="end-title">Victory!</h2>
+      <div class="glass-panel text-center end-stats">
+        <p class="mb-sm">Congratulations, <strong id="end-name" class="highlight">Player</strong>!</p>
+        <p>You have escaped all rooms.</p>
+        <div class="stats-grid">
+          <div>
+            <span>Score</span>
+            <strong id="end-score">0</strong>
+          </div>
+        </div>
+      </div>
+      <button id="btn-menu-end" class="btn primary mt-lg">Play Again</button>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+
+</html>
