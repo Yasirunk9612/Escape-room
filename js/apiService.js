@@ -25,7 +25,7 @@ export class ApiService {
           throw new Error("Invalid payload format received from API.");
         }
 
-        return data; // { question: url, solution: int }
+        return data;
 
       } catch (error) {
         console.warn(`Attempt ${attempt} failed: ${error.message}`);

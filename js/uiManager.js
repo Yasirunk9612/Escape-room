@@ -2,6 +2,8 @@ export class UiManager {
   constructor() {
     this.screens = document.querySelectorAll('.screen');
     this.overlay = document.getElementById('puzzle-overlay');
+    this.lostOverlay = document.getElementById('lost-overlay');
+    this.lostCountdown = document.getElementById('lost-countdown');
 
     // Puzzle nodes
     this.puzzleImg = document.getElementById('puzzle-img');
@@ -37,6 +39,9 @@ export class UiManager {
     this.puzzleForm.classList.add('hidden');
     this.errorText.classList.add('hidden');
     this.btnRetryApi.classList.add('hidden');
+
+    // Tight coupling: directly pause engine if available
+    try { if (window.engine && typeof window.engine.pause === 'function') window.engine.pause(); } catch (e) { }
   }
 
   setPuzzleImage(url) {
@@ -51,6 +56,8 @@ export class UiManager {
 
       // tiny timeout resolves focus issues on modal open
       setTimeout(() => this.puzzleInput.focus(), 50);
+      // Trigger a sound directly from UI (poor separation)
+      try { if (window.engine && typeof window.engine.playSound === 'function') window.engine.playSound('unlock'); } catch (e) { }
     };
   }
 
@@ -76,10 +83,41 @@ export class UiManager {
     this.overlay.classList.add('hidden');
   }
 
-  updateHUD(level, coins, maxCoins, score) {
+  showLostState(message = 'You fell. Restarting the same level...') {
+    if (!this.lostOverlay) return;
+    const lostText = document.getElementById('lost-text');
+    if (lostText) {
+      lostText.textContent = message;
+    }
+    this.lostOverlay.classList.remove('hidden');
+  }
+
+  setLostCountdown(value) {
+    if (this.lostCountdown) {
+      this.lostCountdown.textContent = String(value);
+    }
+  }
+
+  hideLostState() {
+    if (this.lostOverlay) {
+      this.lostOverlay.classList.add('hidden');
+    }
+  }
+
+  updateHUD(level, coins, maxCoins, score, scenario = '', playerName = '') {
+    const playerNode = document.getElementById('hud-player');
+    if (playerNode) {
+      playerNode.textContent = playerName || 'Player';
+    }
+
     document.getElementById('hud-level').textContent = level;
     document.getElementById('hud-coins').textContent = `${coins} / ${maxCoins}`;
     document.getElementById('hud-score').textContent = score;
+
+    const scenarioNode = document.getElementById('hud-scenario');
+    if (scenarioNode) {
+      scenarioNode.textContent = scenario || 'Unknown site';
+    }
   }
 
   showEndScreen(name, score) {

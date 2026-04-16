@@ -51,9 +51,12 @@
         <canvas id="game-canvas" width="800" height="600"></canvas>
 
         <div id="hud">
+          <div class="hud-item">Player: <strong id="hud-player">Player</strong></div>
           <div class="hud-item">Level: <strong id="hud-level">1</strong></div>
+          <div class="hud-item">Scenario: <strong id="hud-scenario">Basement Hallway</strong></div>
           <div class="hud-item hud-coins">Coins: <strong id="hud-coins">0 / 0</strong></div>
           <div class="hud-item">Score: <strong id="hud-score">0</strong></div>
+          <button id="btn-restart" class="btn sm secondary">Restart</button>
           <button id="btn-quit" class="btn sm outline">Quit</button>
         </div>
 
@@ -75,6 +78,13 @@
               <button type="submit" class="btn primary">Submit</button>
             </form>
             <button type="button" id="btn-retry-api" class="btn secondary hidden">Retry Connection</button>
+          </div>
+        </div>
+
+        <!-- Lost Overlay -->
+        <div id="lost-overlay" class="overlay hidden">
+          <div class="puzzle-modal glass-panel lost-modal">
+            <h2>Level Failed</h2>
           </div>
         </div>
       </div>

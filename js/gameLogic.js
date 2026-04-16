@@ -14,10 +14,10 @@ export class GameLogic {
     this.state = {
       currentRoom: 1,
       mistakes: 0,
-      timeElapsed: 0, // in seconds
+      timeElapsed: 0,
       score: 0,
       puzzleData: null,
-      status: 'idle' // idle, loading, playing, error, completed
+      status: 'idle'
     };
   }
 
@@ -41,7 +41,6 @@ export class GameLogic {
 
   async fetchNextPuzzle() {
     this.state.status = 'loading';
-    // Wait on the api service logic
     try {
       const data = await this.apiService.fetchPuzzle();
       this.state.puzzleData = data;

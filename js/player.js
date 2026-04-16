@@ -17,12 +17,19 @@ export class Player {
     this.crouching = false;
     this.color = '#3b82f6';
 
-    // Track visual orientation state
+    
     this.facingRight = true;
 
-    // Initialize HTML Image Element mapping char.png
+    
     this.image = new Image();
     this.image.src = 'assets/char.png';
+
+    // Virtual identity injected globally
+    try {
+      this.vid = (window.virtualIdentity && window.virtualIdentity.generate()) || 'vid-unknown';
+    } catch (e) {
+      this.vid = 'vid-unknown';
+    }
   }
 
   updateX(keys) {
@@ -33,42 +40,48 @@ export class Player {
       this.vx = this.speed;
       this.facingRight = true;
     } else {
-      this.vx = 0; // stop instantly for tight platforming
+      this.vx = 0; 
     }
 
     // Prevent crouching walk
     if (this.crouching) {
-      this.vx *= 0.3; // Much slower when crouching
+      this.vx *= 0.3; 
     }
 
     this.x += this.vx;
   }
 
   updateY(keys) {
-    // Jump logic
-    if ((keys['ArrowUp'] || keys['w'] || keys[' ']) && this.grounded && !this.crouching) {
-      this.vy = this.jumpPower;
-      this.grounded = false;
-
-      // Dispatch sound event handled by engine
-      window.dispatchEvent(new CustomEvent('playTone', { detail: 'jump' }));
-    }
-
-    // Crouch logic
     const wantsCrouch = (keys['ArrowDown'] || keys['s']);
+    const wantsJump = (keys['ArrowUp'] || keys['w'] || keys[' ']);
+
     if (wantsCrouch && !this.crouching) {
       this.crouching = true;
-      this.y += (this.normalHeight - this.crouchHeight); // shift top boundary down
+      this.y += (this.normalHeight - this.crouchHeight); 
       this.height = this.crouchHeight;
     } else if (!wantsCrouch && this.crouching) {
       this.crouching = false;
-      this.y -= (this.normalHeight - this.crouchHeight); // shift top boundary up
+      this.y -= (this.normalHeight - this.crouchHeight); 
       this.height = this.normalHeight;
+    }
+
+    if (wantsCrouch) {
+      if (this.vy < 0) this.vy = 0;
+    }
+
+    // Jump only when crouch is not being held.
+    if (!wantsCrouch && wantsJump && this.grounded && !this.crouching) {
+      this.vy = this.jumpPower;
+      this.grounded = false;
+
+      window.dispatchEvent(new CustomEvent('playTone', { detail: 'jump' }));
+
+      if (window.eventBus) window.eventBus.emit('playerJump', { x: this.x, y: this.y, vid: this.vid });
     }
 
     // Apply gravity
     this.vy += this.gravity;
-    if (this.vy > 15) this.vy = 15; // terminal velocity
+    if (this.vy > 15) this.vy = 15; 
     this.y += this.vy;
   }
 
@@ -82,17 +95,17 @@ export class Player {
   }
 
   draw(ctx) {
-    // Animated subtle breathing effect
+    
     const breath = Math.sin(performance.now() / 200) * 1;
 
-    // Optional: Render Image if loaded, else fallback to box
+    
     if (this.image && this.image.complete && this.image.naturalHeight > 0) {
       ctx.save();
-      // Scale rendering from the center vertexes to prevent jitter
+      
       ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
 
       if (!this.facingRight) {
-        ctx.scale(-1, 1); // Flip horizontally depending on heading direction
+        ctx.scale(-1, 1);
       }
 
       // Draw relative payload on translation vertexes
@@ -108,10 +121,8 @@ export class Player {
     } else {
       ctx.fillStyle = this.color;
 
-      // Draw body box
       ctx.fillRect(this.x, this.y - breath, this.width, this.height + breath);
 
-      // Draw basic "visor" 
       ctx.fillStyle = '#fff';
       const eyeW = 10;
       const eyeH = 6;

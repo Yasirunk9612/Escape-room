@@ -3,6 +3,8 @@ import { StorageService } from './storageService.js';
 import { UiManager } from './uiManager.js';
 import { LevelManager } from './levelManager.js';
 import { GameEngine } from './gameEngine.js';
+import { EventBus } from './eventBus.js';
+import { VirtualIdentity } from './virtualIdentity.js';
 
 const API_URL = 'https://marcconrad.com/uob/heart/api.php?out=json';
 
@@ -10,19 +12,36 @@ class GameApp {
   constructor() {
     this.api = new ApiService(API_URL);
     this.ui = new UiManager();
-    this.engine = null; // Instantiated per level
+    window.eventBus = new EventBus();
+    window.virtualIdentity = new VirtualIdentity();
+    window.uiManager = this.ui;
+    window.storageService = StorageService;
+    window.gameApp = this;
+    this.engine = null;
+    this.deathTimer = null;
+    this.deathCountdownInterval = null;
+    this.deathRestartTimeout = null;
 
     this.state = {
       username: '',
       level: 1,
       score: 0,
       globalCoins: 0,
-      currentPuzzle: null
+      currentPuzzle: null,
+      currentLevelName: ''
     };
 
-    this.totalLevels = 3; // Cap set based on LevelManager.js arrays
+    this.totalLevels = 5;
 
     this.initDOM();
+  }
+
+  cleanupLevelSession() {
+    this.clearDeathTimer();
+    this.state.currentPuzzle = null;
+    this.ui.hidePuzzle();
+    this.ui.hideLostState();
+    this.destroyEngine();
   }
 
   initDOM() {
@@ -55,6 +74,7 @@ class GameApp {
       this.state.level = 1;
       this.state.score = 0;
       this.state.globalCoins = 0;
+      this.state.currentLevelName = '';
       StorageService.saveState(this.state);
       this.startLevel();
     });
@@ -76,10 +96,12 @@ class GameApp {
     });
 
     // Playtime Controls
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      this.restartLevel();
+    });
+
     document.getElementById('btn-quit').addEventListener('click', () => {
-      this.destroyEngine();
-      this.ui.showScreen('menu-screen');
-      this.ui.updateMenu(true, this.state.level); // updates screen text
+      this.quitToMenu();
     });
 
     // Puzzle Controls
@@ -94,13 +116,21 @@ class GameApp {
 
     // End View Output
     document.getElementById('btn-menu-end').addEventListener('click', () => {
-      this.ui.showScreen('menu-screen');
-      this.ui.updateMenu(false); // remove resume option since finished
-      StorageService.clearState();
+      this.restartGame();
     });
   }
 
+  applyScenarioTheme(theme) {
+    document.body.dataset.scenario = theme || 'neutral';
+  }
+
+  clearScenarioTheme() {
+    document.body.dataset.scenario = 'neutral';
+  }
+
   startLevel() {
+    this.clearDeathTimer();
+    this.ui.hideLostState();
     this.ui.showScreen('game-screen');
     this.ui.hidePuzzle(); // sanity clear
 
@@ -112,9 +142,12 @@ class GameApp {
     }
 
     const maxCoins = layout.coins.length;
+    this.state.currentLevelName = layout.name || '';
+    this.levelStartedAt = performance.now();
+    this.applyScenarioTheme(layout.theme);
 
     // Initial HUD reset
-    this.ui.updateHUD(this.state.level, 0, maxCoins, this.state.score);
+    this.ui.updateHUD(this.state.level, 0, maxCoins, this.state.score, this.state.currentLevelName, this.state.username);
 
     // Start 2D Canvas System
     const canvas = document.getElementById('game-canvas');
@@ -122,24 +155,31 @@ class GameApp {
 
     this.engine = new GameEngine(canvas, layout, {
       onCoinCollected: (current, max) => {
-        const totalScoreStr = this.state.score + (current * 100);
-        this.ui.updateHUD(this.state.level, current, max, totalScoreStr);
+        const totalScoreStr = this.state.score + (current * this.getCoinValue(this.state.level));
+        this.ui.updateHUD(this.state.level, current, max, totalScoreStr, this.state.currentLevelName, this.state.username);
       },
       onDoorReached: () => {
         this.triggerDoorAPI();
       },
       onDeath: () => {
-        // Penalize score for dropping into void
-        this.state.score = Math.max(0, this.state.score - 50);
-        this.ui.updateHUD(this.state.level, this.engine.state.coinsCollected, maxCoins, this.state.score);
+        this.restartLevel();
       }
     });
 
+    window.engine = this.engine;
+
     // Ensures mobile context executes audio start
-    if (this.engine.audioCtx && this.engine.audioCtx.state === 'suspended') {
-      this.engine.audioCtx.resume();
+    try {
+      if (this.engine && this.engine.audioAvailable && this.engine.audioCtx && this.engine.audioCtx.state === 'suspended') {
+        // resume may return a promise in some browsers
+        const p = this.engine.audioCtx.resume();
+        if (p && typeof p.then === 'function') p.catch(err => console.warn('[GameApp] audio resume failed:', err && err.message ? err.message : err));
+      }
+    } catch (e) {
+      console.warn('[GameApp] audio resume threw:', e && e.message ? e.message : e);
     }
 
+    StorageService.saveState(this.state);
     this.engine.start();
   }
 
@@ -148,6 +188,77 @@ class GameApp {
       this.engine.destroy();
       this.engine = null;
     }
+
+    window.engine = null;
+  }
+
+  clearDeathTimer() {
+    if (this.deathTimer) {
+      clearTimeout(this.deathTimer);
+      this.deathTimer = null;
+    }
+
+    if (this.deathCountdownInterval) {
+      clearInterval(this.deathCountdownInterval);
+      this.deathCountdownInterval = null;
+    }
+
+    if (this.deathRestartTimeout) {
+      clearTimeout(this.deathRestartTimeout);
+      this.deathRestartTimeout = null;
+    }
+  }
+
+  quitToMenu() {
+    this.cleanupLevelSession();
+    StorageService.saveState(this.state);
+    this.clearScenarioTheme();
+    this.ui.showScreen('menu-screen');
+    this.ui.updateMenu(Boolean(this.state.username), this.state.level);
+  }
+
+  restartGame() {
+    this.cleanupLevelSession();
+    this.clearScenarioTheme();
+
+    this.state.level = 1;
+    this.state.score = 0;
+    this.state.globalCoins = 0;
+    this.state.currentPuzzle = null;
+    this.state.currentLevelName = '';
+
+    StorageService.saveState(this.state);
+    this.startLevel();
+  }
+
+  getCoinValue(levelNumber) {
+    return 100 + ((levelNumber - 1) * 25);
+  }
+
+  getClearBonus(levelNumber) {
+    return 300 + (levelNumber * 150);
+  }
+
+  getDeathPenalty(levelNumber) {
+    return 75 + (levelNumber * 25);
+  }
+
+  getWrongAnswerPenalty(levelNumber) {
+    return 100 + (levelNumber * 50);
+  }
+
+  getTimeBonus() {
+    if (!this.levelStartedAt) return 0;
+    const elapsedSeconds = Math.floor((performance.now() - this.levelStartedAt) / 1000);
+    return Math.max(0, 300 - (elapsedSeconds * 3));
+  }
+
+  restartLevel() {
+    this.cleanupLevelSession();
+    StorageService.saveState(this.state);
+    window.setTimeout(() => {
+      this.startLevel();
+    }, 0);
   }
 
   async triggerDoorAPI() {
@@ -157,9 +268,13 @@ class GameApp {
       const data = await this.api.fetchPuzzle();
       this.state.currentPuzzle = data;
 
-      // Re-bind engine playtone for sound from HTML click context
-      if (this.engine && this.engine.audioCtx && this.engine.audioCtx.state === 'suspended') {
-        this.engine.audioCtx.resume();
+      try {
+        if (this.engine && this.engine.audioAvailable && this.engine.audioCtx && this.engine.audioCtx.state === 'suspended') {
+          const p2 = this.engine.audioCtx.resume();
+          if (p2 && typeof p2.then === 'function') p2.catch(err => console.warn('[GameApp] audio resume failed:', err && err.message ? err.message : err));
+        }
+      } catch (e) {
+        console.warn('[GameApp] audio resume threw:', e && e.message ? e.message : e);
       }
 
       this.ui.setPuzzleImage(data.question);
@@ -179,12 +294,13 @@ class GameApp {
       this.advanceLevel();
     } else {
       // Fail
-      this.state.score = Math.max(0, this.state.score - 200); // 200 point penalty for guessing wrong
+      this.state.score = Math.max(0, this.state.score - this.getWrongAnswerPenalty(this.state.level));
       const totalMax = LevelManager.getLevel(this.state.level).coins.length;
-      this.ui.updateHUD(this.state.level, totalMax, totalMax, this.state.score);
+      this.ui.updateHUD(this.state.level, totalMax, totalMax, this.state.score, this.state.currentLevelName, this.state.username);
 
       this.ui.showPuzzleError("Access Denied! Incorrect formula.");
       this.engine.playSound('death'); // reuse death buzzer for error
+      StorageService.saveState(this.state);
     }
   }
 
@@ -194,9 +310,13 @@ class GameApp {
     // Finalize score math
     const finalCoins = LevelManager.getLevel(this.state.level).coins.length;
     this.state.globalCoins += finalCoins;
-    this.state.score += (finalCoins * 100) + 1000; // Complete bonuses
+    const coinPoints = finalCoins * this.getCoinValue(this.state.level);
+    const completionBonus = this.getClearBonus(this.state.level);
+    const timeBonus = this.getTimeBonus();
+    this.state.score += coinPoints + completionBonus + timeBonus;
 
     this.state.level++;
+    this.state.currentLevelName = '';
 
     StorageService.saveState(this.state);
 
